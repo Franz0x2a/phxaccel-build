@@ -1,0 +1,38 @@
+name: Build PhxAccel kext (scaled-modes)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout QiRanChenk/nullarc (scaled-modes)
+        uses: actions/checkout@v4
+        with:
+          repository: QiRanChenk/nullarc
+          ref: scaled-modes
+
+      - name: Clone MacKernelSDK
+        run: |
+          git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git "$RUNNER_TEMP/MacKernelSDK"
+          cp "$RUNNER_TEMP/MacKernelSDK/Library/universal/libkmodc++.a" "$RUNNER_TEMP/MacKernelSDK/Library/x86_64/"
+
+      - name: Build PhxAccel.kext
+        run: sh src/phxaccel/build.sh "$RUNNER_TEMP/MacKernelSDK"
+
+      - name: Verify & package
+        run: |
+          K=src/phxaccel/build/PhxAccel.kext
+          file "$K/Contents/MacOS/PhxAccel"
+          lipo -archs "$K/Contents/MacOS/PhxAccel" | grep -qx x86_64
+          plutil -lint "$K/Contents/Info.plist"
+          codesign --verify --strict "$K"
+          shasum -a 256 "$K/Contents/MacOS/PhxAccel"
+          cd src/phxaccel/build && ditto -c -k --keepParent PhxAccel.kext "$RUNNER_TEMP/PhxAccel.kext.zip"
+
+      - name: Upload PhxAccel.kext artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhxAccel-kext-scaled-modes
+          path: ${{ runner.temp }}/PhxAccel.kext.zip
