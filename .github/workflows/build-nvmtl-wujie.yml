@@ -1,0 +1,39 @@
+name: Build NVMTLDriver & mesboot (wujie)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout QiRanChenk/nullarc (wujie)
+        uses: actions/checkout@v4
+        with:
+          repository: QiRanChenk/nullarc
+          ref: wujie
+
+      - name: Clone Vulkan-Headers
+        run: git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/Vulkan-Headers"
+
+      - name: Build NVMTLDriver & mesboot
+        run: |
+          sh src/nmplugin/build.sh "$RUNNER_TEMP/Vulkan-Headers/include"
+          xcrun clang -arch x86_64 -O2 -o "$RUNNER_TEMP/mesboot" tools/phxctl/mesboot.c -framework IOKit -framework CoreFoundation
+
+      - name: Verify & package
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkg"
+          cp src/nmplugin/NVMTLDriver.new "$RUNNER_TEMP/pkg/NVMTLDriver"
+          cp "$RUNNER_TEMP/mesboot" "$RUNNER_TEMP/pkg/mesboot"
+          file "$RUNNER_TEMP/pkg/NVMTLDriver" "$RUNNER_TEMP/pkg/mesboot"
+          lipo -archs "$RUNNER_TEMP/pkg/NVMTLDriver" | grep -qx x86_64
+          lipo -archs "$RUNNER_TEMP/pkg/mesboot" | grep -qx x86_64
+          shasum -a 256 "$RUNNER_TEMP/pkg/NVMTLDriver" "$RUNNER_TEMP/pkg/mesboot"
+          cd "$RUNNER_TEMP/pkg" && zip -r "$RUNNER_TEMP/nvmtl-wujie.zip" NVMTLDriver mesboot
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nvmtl-wujie
+          path: ${{ runner.temp }}/nvmtl-wujie.zip
